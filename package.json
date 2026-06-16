@@ -1,0 +1,9 @@
+{
+  "name": "gofo-tool",
+  "version": "1.0.0",
+  "description": "GOFO 欧洲末端派送对接工具 - 代理服务器",
+  "main": "gofo-server.js",
+  "scripts": {
+    "start": "node gofo-server.js"
+  }
+}

@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GOFO 对接工具 v5.3</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family:'Segoe UI',-apple-system,sans-serif; padding:20px; background:#f0f2f5; max-width:900px; margin:0 auto; }
+.modal-overlay { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; }
+.modal-box { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#fff; border-radius:12px; padding:24px; width:680px; max-width:94vw; max-height:85vh; overflow-y:auto; box-shadow:0 8px 30px rgba(0,0,0,0.2); z-index:1001; }
+.modal-box h3 { margin:0 0 12px 0; font-size:16px; }
+.modal-box label { display:block; font-size:13px; color:#555; margin:8px 0 4px; font-weight:600; }
+.modal-box input, .modal-box textarea, .modal-box select { width:100%; padding:8px 10px; border:1px solid #ddd; border-radius:6px; font-size:13px; font-family:monospace; background:#fafafa; }
+.modal-box textarea { min-height:80px; resize:vertical; }
+.modal-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+.modal-actions button { padding:8px 22px; border:none; border-radius:6px; font-size:14px; cursor:pointer; }
+.btn-primary { background:#1a73e8; color:#fff; }
+.btn-cancel { background:#e0e0e0; color:#555; }
+</style>
+</head>
+<body>
+
+<div style="display:flex;justify-content:space-between;align-items:center">
+  <h2 style="margin:0 0 10px 0">GOFO 对接工具 v5.3</h2>
+  <span style="font-size:12px;color:#888">8080</span>
+</div>
+
+<div style="background:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-bottom:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+  <div style="display:flex;align-items:center;gap:6px">
+    <label style="font-size:13px;color:#555;font-weight:600">:</label>
+    <select id="envSelect" onchange="switchEnv()" style="padding:6px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff">
+    <option value="sandbox">沙箱</option>
+    <option value="production">生产</option>
+    </select>
+  </div>
+  <span id="envUrl" style="font-size:12px;color:#888">uat-api-eu.gofoexpress.com</span>
+  <span style="flex:1"></span>
+  <span id="tokStatus" style="font-size:12px;padding:3px 10px;border-radius:10px;background:#e0e0e0;color:#666">Token: 未获取</span>
+</div>
+
+<div style="background:#fff;padding:14px 16px;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-bottom:10px">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <div>
+      <label style="font-size:13px;color:#555;display:block;margin-bottom:3px">App ID</label>
+      <input id="iId" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:14px" value="30e6a79dd43a">
+    </div>
+    <div>
+      <label style="font-size:13px;color:#555;display:block;margin-bottom:3px">App Secret</label>
+      <div style="display:flex;gap:6px">
+        <input id="iSec" type="password" style="flex:1;padding:8px 10px;border:1px solid #ddd;border-radius:6px;font-size:14px" value="3df892f9af9d463a9d8d8219cfd6655f">
+        <button onclick="toggleSecret()" style="padding:8px;border:1px solid #ddd;border-radius:6px;background:#f8f9fa;cursor:pointer;font-size:14px">!</button>
+      </div>
+    </div>
+  </div>
+  <div style="margin-top:10px;display:flex;align-items:center;gap:10px">
+    <label style="font-size:13px;color:#555;font-weight:600">目标国家</label>
+    <select id="rcSelect" onchange="updateDefaultAddress()" style="padding:6px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;background:#fff">
+      <option value="FR">法国 (FR)</option>
+      <option value="NL">荷兰 (NL)</option>
+      <option value="IT">意大利 (IT)</option>
+      <option value="ES">西班牙 (ES)</option>
+    </select>
+  </div>
+</div>
+
+<div style="background:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-bottom:10px">
+  <div style="font-size:13px;color:#888;margin-bottom:8px;font-weight:600">功能按钮</div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <button onclick="gt()" style="padding:7px 16px;background:#1a73e8;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">获取Token</button>
+    <button onclick="showCalcSign()" style="padding:7px 16px;background:#607d8b;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">计算签名</button>
+    <button onclick="showCreateOrder()" style="padding:7px 16px;background:#34a853;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">创建订单</button>
+    <button onclick="cancelOrder()" style="padding:7px 16px;background:#ea4335;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">取消订单</button>
+    <button onclick="trackOrder()" style="padding:7px 16px;background:#f9ab00;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">轨迹查询</button>
+    <button onclick="getLabel()" style="padding:7px 16px;background:#9334e6;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">获取面单</button>
+    <button onclick="getPOD()" style="padding:7px 16px;background:#00acc1;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">POD</button>
+    <button onclick="showDiag()" style="padding:7px 16px;background:#e65100;color:#fff;border:none;border-radius:6px;font-size:13px;cursor:pointer">报文诊断</button>
+  </div>
+</div>
+
+<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+  <span id="lastOrderStatus" style="font-size:12px;padding:3px 10px;border-radius:10px;background:#e8f5e9;color:#2e7d32;display:none">: -</span>
+  <span style="flex:1"></span>
+  <button onclick="clearLog()" style="font-size:12px;padding:3px 10px;background:transparent;border:1px solid #ddd;border-radius:10px;cursor:pointer;color:#888">清空日志</button>
+  <button onclick="toggleLogCollapse()" style="font-size:12px;padding:3px 10px;background:transparent;border:1px solid #ddd;border-radius:10px;cursor:pointer;color:#888">折叠/展开</button>
+</div>
+
+<div id="log" style="background:#1a1b26;color:#cdd6f4;padding:14px;border-radius:10px;height:460px;overflow:auto;font-family:'Consolas',monospace;font-size:12px;line-height:1.6;box-shadow:0 1px 3px rgba(0,0,0,0.08)">
+  <div id="logEmpty" style="color:#6c7086;text-align:center;padding-top:210px;font-size:14px">等待请求...</div>
+  <div id="logContent"></div>
+</div>
+
+<div style="margin-top:8px;font-size:11px;color:#999;display:flex;justify-content:space-between">
+  <span id="retryInfo"></span>
+  <span id="requestCounter">请求数: 0</span>
+</div>
+
+<div id="modalOverlay" class="modal-overlay" onclick="closeModal()"></div>
+<div id="modalBox" class="modal-box" style="display:none">
+  <h3 id="modalTitle"></h3>
+  <div id="modalBody"></div>
+  <div class="modal-actions">
+    <button class="btn-cancel" onclick="closeModal()">取消</button>
+    <button class="btn-primary" id="modalConfirmBtn" onclick="modalConfirm()">确认</button>
+  </div>
+</div>
+
+<script>
+var authToken = null;
+var requestCount = 0;
+var MAX_RETRIES = 3;
+var LOG_COLLAPSED = false;
+var ENVS = { sandbox: { host:'uat-api-eu.gofoexpress.com', label:'沙箱' }, production: { host:'api-eu.gofoexpress.com', label:'生产' } };
+var _modalCallback = null;
+
+// Shared placeholder text for 报文诊断
+var dgHeadersPlaceholder = 'token: abc123...' + '\n' + 'sign: xxx...' + '\n' + 'date: 1718000000000' + '\n' + 'route-country: FR (或 NL/IT/ES)';
+
+var COUNTRY_ADDRESSES = {
+  FR: { consigneeName:'Jean Dupont', consigneePhone:'612345678', consigneeCountry:'FR', consigneeCity:'Paris', consigneeCode:'75001', consigneeStreet:'12 Rue de Rivoli' },
+  NL: { consigneeName:'Jan van Dijk', consigneePhone:'612345678', consigneeCountry:'NL', consigneeCity:'Amsterdam', consigneeCode:'1012AB', consigneeStreet:'Damrak 15' },
+  IT: { consigneeName:'Marco Rossi', consigneePhone:'612345678', consigneeCountry:'IT', consigneeCity:'Milano', consigneeCode:'20121', consigneeStreet:'Via Montenapoleone 8' },
+  ES: { consigneeName:'Carlos Garcia', consigneePhone:'612345678', consigneeCountry:'ES', consigneeCity:'Madrid', consigneeCode:'28001', consigneeStreet:'Calle de Alcala 50' }
+};
+
+function getRouteCountry() {
+  return document.getElementById('rcSelect').value;
+}
+
+function getRouteCountryLabel(rc) {
+  var labels = { FR:'法国', NL:'荷兰', IT:'意大利', ES:'西班牙' };
+  return labels[rc] || rc;
+}
+
+function getDefaultAddress() {
+  var rc = getRouteCountry();
+  return COUNTRY_ADDRESSES[rc] || COUNTRY_ADDRESSES.FR;
+}
+
+function updateDefaultAddress() {
+  var rc = getRouteCountry();
+  lg('目标国家切换为: ' + getRouteCountryLabel(rc) + ' (' + rc + ')', '#89b4fa');
+}
+
+function openModal(title, html, callback) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalBody').innerHTML = html;
+  document.getElementById('modalOverlay').style.display = 'block';
+  document.getElementById('modalBox').style.display = 'block';
+  _modalCallback = callback || null;
+}
+function closeModal() {
+  document.getElementById('modalOverlay').style.display = 'none';
+  document.getElementById('modalBox').style.display = 'none';
+  _modalCallback = null;
+}
+function modalConfirm() {
+  if (_modalCallback) _modalCallback();
+}
+
+function currentEnv() { return ENVS[document.getElementById('envSelect').value] || ENVS.sandbox; }
+function switchEnv() {
+  var env = currentEnv();
+  document.getElementById('envUrl').textContent = env.host;
+}
+
+function lg(txt, color) {
+  document.getElementById('logEmpty').style.display = 'none';
+  var el = document.getElementById('logContent');
+  var d = new Date();
+  var ts = ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
+  var div = document.createElement('div');
+  div.style.color = color || '#cdd6f4';
+  div.style.whiteSpace = 'pre-wrap';
+  div.style.wordBreak = 'break-all';
+  div.style.fontSize = LOG_COLLAPSED ? '0' : '12px';
+  div.innerHTML = '<span style="color:#6c7086">' + ts + '</span> ' + txt;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+}
+function lgResponse(code, data) {
+  var ok = data && (data.status === 1 || data.status === '1');
+  var icon = ok ? '✅' : '❌';
+  var color = ok ? '#a6e3a1' : '#f38ba8';
+  var msg = data ? (data.message || data.messageEn || '') : '';
+  lg(icon + ' HTTP ' + code + (msg ? ' | ' + msg : ''), color);
+  if (data) {
+    var ds = JSON.stringify(data, null, 2);
+    if (ds.length > 1500) ds = ds.substring(0,1500) + '\n... (已截断)';
+    lg('  返回数据: ' + ds, '#6c7086');
+  }
+}
+function clearLog() {
+  document.getElementById('logContent').innerHTML = '';
+  document.getElementById('logEmpty').style.display = 'block';
+  requestCount = 0;
+  document.getElementById('requestCounter').textContent = '请求数: 0';
+}
+function toggleLogCollapse() {
+  LOG_COLLAPSED = !LOG_COLLAPSED;
+  var els = document.querySelectorAll('#logContent > div');
+  for (var i = 0; i < els.length; i++) els[i].style.fontSize = LOG_COLLAPSED ? '0' : '12px';
+  lg(LOG_COLLAPSED ? '📦 日志已折叠' : '📋 日志已展开', '#89b4fa');
+}
+
+function setTokenStatus(text, color) {
+  var el = document.getElementById('tokStatus');
+  el.textContent = text;
+  el.style.background = color || '#e0e0e0';
+  el.style.color = color ? '#fff' : '#666';
+}
+function setLastOrder(waybill) {
+  var el = document.getElementById('lastOrderStatus');
+  el.style.display = 'inline';
+  el.textContent = '最近订单: ' + (waybill || '-');
+}
+
+async function calcSignOnServer(secret, dateMs, method, uri, bodyStr) {
+  var r = await fetch('/api/_sign', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json;charset=utf-8'},
+    body: JSON.stringify({secret:secret,date:String(dateMs),method:method,uri:uri,body:bodyStr||null})
+  });
+  var data = await r.json();
+  if (!data.sign) throw new Error('签名计算失败: ' + (data.error || JSON.stringify(data)));
+  return { sign: data.sign, content: data.content };
+}
+
+function showCalcSign() {
+  var sec = document.getElementById('iSec').value;
+  if (!sec) { lg('请先输入 App Secret', '#f38ba8'); return; }
+  openModal('计算签名', ' <b>选择方法和 URI</b><br>提示: body 会自动压缩为紧凑 JSON 避免签名不匹配<br>' +
+    '<label>HTTP 方法</label>' +
+    '<select id="csMethod"><option value="POST">POST</option><option value="GET">GET</option></select>' +
+    '<label>请求 URI</label>' +
+    '<input id="csUri" value="/open-api/v2/order/create">' +
+    '<label>请求 Body (可选, 自动压缩JSON)</label>' +
+    '<textarea id="csBody" rows="6"></textarea>',
+  async function() {
+    var method = document.getElementById('csMethod').value;
+    var uri = document.getElementById('csUri').value.trim();
+    var bodyStr = document.getElementById('csBody').value.trim();
+    if (!uri) { return; }
+    var sec = document.getElementById('iSec').value;
+    var dateMs = Date.now();
+    if (bodyStr) {
+      try { JSON.parse(bodyStr); } catch(e) { return; }
+      if (bodyStr.indexOf('\n') >= 0 || bodyStr.indexOf('  ') >= 0) {
+        bodyStr = JSON.stringify(JSON.parse(bodyStr));
+      }
+    }
+    try {
+      var result = await calcSignOnServer(sec, dateMs, method, uri, bodyStr || null);
+      var sign = result.sign;
+      var token = authToken || '[Token]';
+      var env = currentEnv();
+      var curlCmd = 'curl -X ' + method + " 'https://" + env.host + uri + "' \\\n" +
+        "  -H 'Content-Type: application/json;charset=utf-8' \\\n" +
+        "  -H 'token: " + token + "' \\\n" +
+        "  -H 'date: " + dateMs + "' \\\n" +
+        "  -H 'sign: " + sign + "' \\\n" +
+        "  -H 'route-country: " + getRouteCountry() + "'";
+      if (bodyStr) curlCmd += " \\\n  -d '" + bodyStr.replace(/'/g, "'\\''") + "'";
+
+      lg('计算签名完成', '#89b4fa');
+      lg('方法: ' + method, '#cdd6f4');
+      lg('URI: ' + uri, '#cdd6f4');
+      lg('时间戳: ' + dateMs, '#6c7086');
+      lg('签名原文: ' + result.content, '#f5c2e7');
+      lg('签名 (' + sign.length + ' 字符):', '#6c7086');
+      lg('<span style="user-select:all;word-break:break-all;background:#313244;padding:2px 6px;border-radius:3px;font-size:13px">' + sign + '</span>', '#89b4fa');
+      lg('curl 命令:', '#f5c2e7');
+      lg('<span style="user-select:all;word-break:break-all;background:#313244;padding:2px 6px;border-radius:3px;white-space:pre-wrap;font-size:11px">' + curlCmd + '</span>', '#a6e3a1');
+      closeModal();
+    } catch(e) {}
+  });
+}
+
+function showDiag() {
+  openModal('报文诊断',
+    '<b>粘贴 Postman / curl 的 Headers 和 Body</b>，系统将自动诊断签名是否正确。' +
+    '<br><br>需要以下参数（全部小写）：' +
+    '<ul style="margin:4px 0;padding-left:18px">' +
+    '<li><code>token</code> — API Token</li>' +
+    '<li><code>sign</code> — 签名值</li>' +
+    '<li><code>date</code> — 时间戳（毫秒）</li>' +
+    '<li><code>route-country</code> — 国家代码（可选）</li>' +
+    '</ul>' +
+    '<label>HTTP 方法</label>' +
+    '<select id="dgMethod"><option value="POST">POST</option><option value="GET">GET</option></select>' +
+    '<label>请求 URI</label>' +
+    '<input id="dgUri" value="/open-api/v2/order/create" placeholder="/open-api/v2/order/create">' +
+    '<label>请求 Headers（每行一个，格式 key: value）</label>' +
+    '<textarea id="dgHeaders" rows="6" placeholder="' + dgHeadersPlaceholder + '"></textarea>' +
+    '<label>请求 Body（JSON 格式，可选）</label>' +
+    '<textarea id="dgBody" rows="8" placeholder="{\n  &quot;orderNo&quot;: &quot;TEST123&quot;\n}"></textarea>',
+  async function() {
+    var method = document.getElementById('dgMethod').value;
+    var uri = document.getElementById('dgUri').value.trim();
+    var headersText = document.getElementById('dgHeaders').value.trim();
+    var bodyText = document.getElementById('dgBody').value.trim();
+    var sec = document.getElementById('iSec').value;
+    if (!uri || !headersText) return;
+
+    var headers = {};
+    var headerLines = headersText.split('\n');
+    var missing = { token: null, date: null, sign: null, routeCountry: null };
+    for (var i = 0; i < headerLines.length; i++) {
+      var line = headerLines[i].trim();
+      if (!line) continue;
+      var colonIdx = line.indexOf(':');
+      if (colonIdx === -1) continue;
+      var key = line.substring(0, colonIdx).trim().toLowerCase();
+      var val = line.substring(colonIdx + 1).trim();
+      headers[key] = val;
+      if (key === 'token') missing.token = '';
+      else if (key === 'date') missing.date = '';
+      else if (key === 'sign') missing.sign = '';
+      else if (key === 'route-country') missing.routeCountry = '';
+    }
+
+    var signMatch = false;
+    var diagMessages = [];
+
+    if (missing.token === null) diagMessages.push('❌ 缺少 token header');
+    if (missing.sign === null) diagMessages.push('❌ 缺少 sign header');
+    if (missing.date === null) diagMessages.push('❌ 缺少 date header');
+    if (diagMessages.length > 0) {
+      lg(diagMessages.join(', '), '#f38ba8');
+    }
+
+    if (sec && headers.sign && headers.date && missing.token === '' && missing.sign === '' && missing.date === '') {
+      var diagBodyForSign = bodyText || null;
+      if (diagBodyForSign) {
+        try { diagBodyForSign = JSON.stringify(JSON.parse(diagBodyForSign)); }
+        catch(e) {}
+      }
+      try {
+        var result = await calcSignOnServer(sec, headers.date, method, uri, diagBodyForSign);
+        if (result.sign === headers.sign) {
+          signMatch = true;
+          lg('✅ 诊断通过！签名一致，无异常', '#a6e3a1');
+          lg('💡 按钮已变为「一键重发」—— 点击将使用当前 Token 和新的时间戳重新发送此请求', '#89b4fa');
+        } else {
+          lg('❌ 签名不匹配！可能原因：', '#f38ba8');
+          lg('  ① App Secret 是否正确', '#f38ba8');
+          lg('  ② Body 中的 JSON 是否与原始请求完全一致', '#f38ba8');
+          lg('  ③ 签名使用的 body 是否已压缩为紧凑 JSON', '#f38ba8');
+          lg('  期望签名: ' + headers.sign, '#f38ba8');
+          lg('  计算签名: ' + result.sign, '#f9ab00');
+        }
+      } catch(e) {
+        lg('❌ 签名计算异常: ' + e.message, '#f38ba8');
+      }
+    } else if (!sec) {
+      lg('❌ 请先在主页输入 App Secret', '#f38ba8');
+    }
+
+    if (signMatch) {
+      window.__diagData = { method: method, uri: uri, bodyText: bodyText, headers: headers };
+      closeModal();
+      // Add a resend button to the log area
+      lg('<span style="margin-top:6px;display:inline-block;padding:8px 20px;background:#1a73e8;color:#fff;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600" onclick="diagResend()">🔄 一键重发</span>', '#89b4fa');
+      lg('💡 点击上方按钮将使用当前 Token 和新时间戳重新发送', '#6c7086');
+    } else {
+      closeModal();
+      lg('💡 请检查后重新点击「报文诊断」再次诊断', '#89b4fa');
+    }
+  });
+}
+
+async function diagResend() {
+  var data = window.__diagData;
+  if (!data) { lg('诊断数据已失效，请重新运行「报文诊断」', '#f38ba8'); return; }
+  lg('🔄 正在重发请求...', '#89b4fa');
+  var sec = document.getElementById('iSec').value;
+  var nowDate = String(Date.now());
+  var method = data.method;
+  var uri = data.uri;
+  var bodyStr = data.bodyText || null;
+  var env = document.getElementById('envSelect').value;
+  try {
+    var result = await calcSignOnServer(sec, nowDate, method, uri, bodyStr);
+    var newSign = result.sign;
+    var headers = {
+      'Content-Type':'application/json;charset=utf-8',
+      'token': authToken || data.headers.token,
+      'x-date': nowDate,
+      'sign': newSign,
+      'x-env': env,
+      'route-country': data.headers['route-country'] || getRouteCountry()
+    };
+    var r = await fetch('/api' + uri, { method: method, headers: headers, body: method === 'POST' ? bodyStr : undefined });
+    var text = await r.text();
+    var resp;
+    try { resp = JSON.parse(text); } catch(e) { resp = { raw: text.substring(0,200) }; }
+    if (resp.status === 1 || resp.status === '1') {
+      lg('一键重发成功!', '#a6e3a1');
+    } else {
+      lg('一键重发失败: ' + (resp.message || resp.code || JSON.stringify(resp)), '#f38ba8');
+      if (resp.code === '0200401102') {
+        lg('提示: 签名错误 0200401102 - 请检查 Token 是否有效或已过期', '#f9ab00');
+      }
+    }
+  } catch(e) {}
+}
+
+async function apiCall(method, uri, bodyObj, label) {
+  var sec = document.getElementById('iSec').value;
+  if (!authToken) { lg('请先获取 Token!', '#f38ba8'); return null; }
+  if (!sec) { lg('请先输入 App Secret!', '#f38ba8'); return null; }
+  requestCount++;
+  document.getElementById('requestCounter').textContent = '请求数: ' + requestCount;
+  lg('▶ ' + (label || '') + ' ' + method + ' ' + uri, '#89b4fa');
+  var bodyStr = bodyObj ? JSON.stringify(bodyObj) : null;
+  var dateMs = Date.now();
+  var sign;
+  try {
+    var signResult = await calcSignOnServer(sec, dateMs, method, uri, bodyStr);
+    sign = signResult.sign;
+  } catch(e) { lg('签名计算异常: ' + e.message, '#f38ba8'); return null; }
+  var headers = {
+    'Content-Type':'application/json;charset=utf-8',
+    'token':authToken,
+    'x-date':String(dateMs),
+    'sign':sign,
+    'x-env':document.getElementById('envSelect').value,
+    'route-country': getRouteCountry()
+  };
+  lg('  token: ' + authToken.substring(0,12) + '...', '#6c7086');
+  lg('  sign: ' + sign.substring(0,20) + '...', '#6c7086');
+  var url = '/api' + uri;
+  try {
+    var r = await fetch(url, {method:method, headers:headers, body:method==='POST'?bodyStr:undefined});
+    var text = await r.text();
+    var data;
+    try { data = JSON.parse(text); } catch(e) { data = {raw: text.substring(0,200)}; }
+    lgResponse(r.status, data);
+    return data;
+  } catch(e) { lg('请求异常: ' + e.message, '#f38ba8'); return null; }
+}
+
+async function gt() {
+  var id = document.getElementById('iId').value;
+  var sec = document.getElementById('iSec').value;
+  if (!id || !sec) return;
+  var env = currentEnv();
+  try {
+    var r = await fetch('/api/openapi/oauth2/token', {
+      method:'POST',
+      headers:{'Content-Type':'application/json;charset=utf-8'},
+      body:JSON.stringify({grantType:'client_credentials',appId:id,appSecret:sec, _env:document.getElementById('envSelect').value})
+    });
+    var data = await r.json();
+    if (data.accessToken) {
+      authToken = data.accessToken;
+      try { localStorage.setItem('gofo_token_v3', authToken); localStorage.setItem('gofo_token_expire', Date.now() + 7200000); } catch(e) {}
+      setTokenStatus('✓ Token 已获取 (2h)', '#43a047');
+      lg('Token 获取成功: ' + authToken.substring(0, 16) + '...', '#a6e3a1');
+    } else {
+      lg('Token 获取失败: ' + JSON.stringify(data), '#f38ba8');
+    }
+  } catch(e) {
+    lg('Token 请求异常: ' + e.message, '#f38ba8');
+  }
+}
+
+function showCreateOrder() {
+  var addr = getDefaultAddress();
+  var defaultBody = JSON.stringify({
+    cOrderNo: 'TEST' + (Date.now() % 100000000),
+    productType: 'ECO',
+    shippingType: 'HDN',
+    productCode: 'EU001',
+    declaredValue: '29.99',
+    orderGoods: { weight:'0.50', length:'30', width:'20', height:'10' },
+    orderShipper: { shipperName:'Test Shipper', shipperPhone:'13128971168', shipperCountry:'China', shipperState:'Guangdong', shipperCity:'Shenzhen', shipperStreet:'Science Park Road 100', shipperCode:'518000' },
+    orderConsignee: addr,
+    orderItemList: [{ itemNameEn:'Goods', itemNameZh:'', itemQty:'1' }]
+  }, null, 2);
+  openModal('创建订单', '<label>请求 Body</label><textarea id="coBody" rows="14" style="min-height:200px">' + defaultBody + '</textarea>',
+  async function() {
+    var bodyStr = document.getElementById('coBody').value.trim();
+    if (!bodyStr) return;
+    var bodyObj;
+    try { bodyObj = JSON.parse(bodyStr); } catch(e) { return; }
+    var orderNo = bodyObj.cOrderNo || '';
+    var result = await apiCall('POST', '/open-api/v2/order/create', bodyObj, '创建订单');
+    if (result) {
+      var d = result.data;
+      if (typeof d === 'string') try { d = JSON.parse(d); } catch(e) {}
+      var waybill = (d && d.waybillNo) || '';
+      window.__lastOrderNo = orderNo;
+      if (waybill) { setLastOrder(waybill); }
+      closeModal();
+    }
+  });
+}
+
+function cancelOrder() {
+  var orderNo = window.__lastOrderNo || '';
+  openModal('取消订单', '<label>订单号 (orderNo)</label><input id="cancelOrderNo" value="' + orderNo + '">',
+  async function() {
+    var no = document.getElementById('cancelOrderNo').value.trim();
+    if (!no) return;
+    await apiCall('POST', '/open-api/v2/order/cancel', {orderNo:no}, '');
+    closeModal();
+  });
+}
+
+function trackOrder() {
+  var waybill = window.__lastWaybill || '';
+  openModal('轨迹查询', '<label>运单号 (waybillNo)</label><input id="trackWaybill" value="' + waybill + '">',
+  async function() {
+    var wb = document.getElementById('trackWaybill').value.trim();
+    if (!wb) return;
+    await apiCall('GET', '/open-api/v2/order/track/' + encodeURIComponent(wb), null, '');
+    closeModal();
+  });
+}
+
+function getLabel() {
+  var orderNo = window.__lastOrderNo || '';
+  openModal('获取面单', '<label>订单号 (orderNo)</label><input id="labelOrderNo" value="' + orderNo + '">',
+  async function() {
+    var no = document.getElementById('labelOrderNo').value.trim();
+    if (!no) return;
+    var result = await apiCall('GET', '/open-api/v2/order/getOrderLabelUrlV2?orderNo=' + encodeURIComponent(no), null, '');
+    if (result && (result.status === 1 || result.status === '1')) {
+      var d = result.data;
+      if (typeof d === 'string') try { d = JSON.parse(d); } catch(e) {}
+      if (d && d.base64code) openPDF(d.base64code, 'label_' + no + '.pdf');
+      closeModal();
+    }
+  });
+}
+
+function getPOD() {
+  var orderNo = window.__lastOrderNo || '';
+  openModal('获取POD', '<label>订单号 (orderNo)</label><input id="podOrderNo" value="' + orderNo + '">',
+  async function() {
+    var no = document.getElementById('podOrderNo').value.trim();
+    if (!no) return;
+    var result = await apiCall('GET', '/open-api/v2/order/getOrderPodUrl?orderNo=' + encodeURIComponent(no), null, 'POD');
+    if (result && (result.status === 1 || result.status === '1')) {
+      var d = result.data;
+      if (typeof d === 'string') try { d = JSON.parse(d); } catch(e) {}
+      if (d && d.base64code) openPDF(d.base64code, 'pod_' + no + '.pdf');
+      closeModal();
+    }
+  });
+}
+
+function toggleSecret() { var el = document.getElementById('iSec'); el.type = el.type === 'password' ? 'text' : 'password'; }
+function openPDF(base64, filename) {
+  var byteChars = atob(base64), byteNums = new Array(byteChars.length);
+  for (var i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+  var byteArr = new Uint8Array(byteNums), blob = new Blob([byteArr], {type:'application/pdf'});
+  var url = URL.createObjectURL(blob);
+  window.open(url, '_blank');
+}
+
+// 从 localStorage 恢复 Token
+(function() {
+  try {
+    var savedToken = localStorage.getItem('gofo_token_v3');
+    var savedExpire = parseInt(localStorage.getItem('gofo_token_expire') || '0');
+    if (savedToken && savedExpire > Date.now()) {
+      authToken = savedToken;
+      setTokenStatus('✓ Token 已恢复 (' + Math.round((savedExpire - Date.now()) / 60000) + '分钟)', '#43a047');
+    } else {
+      localStorage.removeItem('gofo_token_v3');
+      localStorage.removeItem('gofo_token_expire');
+    }
+  } catch(e) {}
+})();
+switchEnv();
+</script>
+</body>
+</html>
